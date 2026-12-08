@@ -34,7 +34,7 @@ import {
   CartesianGrid,
 } from "recharts";
 
-const API_BASE = "http://127.0.0.1:8000";
+const API_BASE = "https://backend-three-virid-82.vercel.app";
 
 const navigation = [
   { name: "Dashboard", icon: LayoutDashboard },
