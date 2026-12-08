@@ -1,14 +1,10 @@
 
-from sentence_transformers import SentenceTransformer
+from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 import numpy as np
 
 
-# Load the sentence embedding model
-model = SentenceTransformer("all-MiniLM-L6-v2")
-
-
-def cluster_questions(questions, similarity_threshold=0.55):
+def cluster_questions(questions, similarity_threshold=0.20):
 
     questions = [
         str(question).strip()
@@ -25,17 +21,22 @@ def cluster_questions(questions, similarity_threshold=0.55):
             "message": "At least two valid questions are required."
         }
 
-    # Convert questions into sentence embeddings
-    embeddings = model.encode(
-        questions,
-        convert_to_numpy=True,
-        normalize_embeddings=True
+    # Convert questions into TF-IDF vectors
+    vectorizer = TfidfVectorizer(
+        stop_words="english",
+        ngram_range=(1, 2)
     )
 
-    # Calculate semantic similarity
-    similarity_matrix = cosine_similarity(embeddings)
+    try:
+        vectors = vectorizer.fit_transform(questions)
+    except ValueError:
+        vectors = None
 
-    # Group questions using similarity threshold
+    if vectors is None:
+        similarity_matrix = np.zeros((len(questions), len(questions)))
+    else:
+        similarity_matrix = cosine_similarity(vectors)
+
     clusters = []
     assigned = set()
 
@@ -57,25 +58,14 @@ def cluster_questions(questions, similarity_threshold=0.55):
                 assigned.add(j)
 
         cluster_questions_list = [
-            questions[index]
-            for index in current_cluster
+            questions[index] for index in current_cluster
         ]
 
-        average_similarity = []
-
-        for index in current_cluster:
-            other_indices = [
-                other for other in current_cluster
-                if other != index
-            ]
-
-            if other_indices:
-                average_similarity.append(
-                    float(np.mean([
-                        similarity_matrix[index][other]
-                        for other in other_indices
-                    ]))
-                )
+        similarities = [
+            similarity_matrix[a][b]
+            for pos, a in enumerate(current_cluster)
+            for b in current_cluster[pos + 1:]
+        ]
 
         clusters.append({
             "cluster_id": len(clusters) + 1,
@@ -83,8 +73,8 @@ def cluster_questions(questions, similarity_threshold=0.55):
             "theme": cluster_questions_list[0],
             "questions": cluster_questions_list,
             "average_similarity": round(
-                float(np.mean(average_similarity)), 3
-            ) if average_similarity else 1.0
+                float(np.mean(similarities)), 3
+            ) if similarities else 1.0
         })
 
     return {
@@ -92,6 +82,6 @@ def cluster_questions(questions, similarity_threshold=0.55):
         "total_questions": len(questions),
         "number_of_clusters": len(clusters),
         "similarity_threshold": similarity_threshold,
-        "clustering_method": "Sentence Transformers + Cosine Similarity",
+        "clustering_method": "TF-IDF + Cosine Similarity",
         "silhouette_score": None
     }
